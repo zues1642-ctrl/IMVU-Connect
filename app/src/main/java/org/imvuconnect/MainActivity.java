@@ -5,7 +5,7 @@ public class MainActivity extends Activity {
  final Object connectionLock=new Object();
  android.content.ClipData sensitiveClip(String text){android.content.ClipData clip=android.content.ClipData.newPlainText("Approved draft",text);if(android.os.Build.VERSION.SDK_INT>=24){android.os.PersistableBundle extras=new android.os.PersistableBundle();extras.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extras);}return clip;}
  WebView web; EditText endpoint,key,message; TextView status; Handler h=new Handler(); boolean running=false; volatile int generation=0; String draft="", draftId=""; boolean busy=false;
- boolean allowed(Uri u){return "https".equals(u.getScheme()) && ("www.imvu.com".equals(u.getHost())||"imvu.com".equals(u.getHost())) && u.getUserInfo()==null && (u.getPort()==-1||u.getPort()==443);}
+ boolean allowed(Uri u){return "https".equals(u.getScheme()) && ("www.imvu.com".equals(u.getHost())||"imvu.com".equals(u.getHost())||"secure.imvu.com".equals(u.getHost())) && u.getUserInfo()==null && (u.getPort()==-1||u.getPort()==443);}
 
  final int BG=0xff0D0B14;
  final int PANEL=0xff1B1728;
