@@ -214,7 +214,7 @@ public class MainActivity extends Activity {
  WebView v,WebResourceRequest r){
  boolean blocked=!allowed(r.getUrl());
  if(blocked&&r.isForMainFrame())
- browserState.setText("Navigation blocked by security policy");
+ browserState.setText("Blocked host: "+r.getUrl().getHost());
  return blocked;
  }
 
