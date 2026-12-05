@@ -1,0 +1,9 @@
+name = "imvu-connect-relay"
+main = "worker.mjs"
+compatibility_date = "2025-04-01"
+[[durable_objects.bindings]]
+name = "STATE"
+class_name = "State"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["State"]

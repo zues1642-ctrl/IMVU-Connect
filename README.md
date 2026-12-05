@@ -1,0 +1,17 @@
+# IMVU Connect 0.1 — experimental source prototype
+Unofficial, Apache-2.0. NOT production-ready. No APK built: this environment lacks Android SDK and Gradle. No IMVU account or Claude integration was tested.
+
+## Android-only build
+Install Termux from its official F-Droid listing or official GitHub releases, not random APK sites. Extract this ZIP using Android Files. In Termux run `pkg install git gh` and `termux-setup-storage` (storage access is for Termux, not IMVU Connect). Copy extracted source into Termux home, including hidden .github folder. From that folder run `git init`, `git add .`, `git commit -m initial` (configure git name/email if requested), `gh auth login`, `gh repo create imvu-connect --public --source=. --push`. Never put tokens or private messages in repository. In GitHub mobile browser open Actions > Build APK > Run workflow. Download artifact after successful build, extract APK, allow install from Files temporarily, then revoke that permission. Debug signing is for testing only; workflow actions use version tags rather than immutable hashes. Review logs and source before installing. Public standard GitHub runners are generally free but subject to service limits. No PC needed. AndroidIDE original project is archived; not recommended.
+
+## Remote relay (optional, experimental)
+Cloudflare Workers free tier has quotas, not unlimited usage. Create a free account, do not enable paid billing. From Termux install Node (`pkg install nodejs`), then in relay folder try `npx wrangler login` and `npx wrangler deploy`. Wrangler on Android is not verified and native dependencies may fail. Alternative: deploy using a trusted Linux GitHub runner with Cloudflare credentials in GitHub Actions secrets (not included as automated workflow). Generate two different random tokens with `openssl rand -hex 32` (install openssl if needed). Set via `npx wrangler secret put PHONE_TOKEN` and `npx wrangler secret put CLAUDE_TOKEN`. Enter worker HTTPS origin and PHONE_TOKEN in app. Never put secrets in URL. Claude MCP endpoint is origin + /mcp. This prototype requires a client supporting static Authorization Bearer headers; Claude's hosted custom connector may require OAuth and may not accept these headers. OAuth is NOT implemented. Do not disable authentication to make it work. Thus direct Claude integration is not confirmed and may be blocked. SKILL.md is instructions, not a connector installer.
+
+## Usage
+Log in only on official IMVU website in WebView. Navigate to recipient and manually copy selected text into app field, start connector, explicitly share. Claude can read latest shared text and queue a draft if compatible. Review draft, approve copying, paste into verified IMVU conversation and manually press Send. No automatic reading or sending, no DOM scraping or private API. Persistent cookies are best effort, subject to IMVU expiration. Stop disables local polling; emergency additionally clears input and blanks WebView (restart app to reopen). Clear IMVU login removes cookies and web storage. No background service.
+
+## Research
+https://developers.cloudflare.com/workers/platform/limits/ — free tier 100,000 requests/day, 10ms CPU/request; other quotas apply.
+https://github.com/AndroidIDEOfficial/AndroidIDE — archived.
+https://support.imvu.com/support/solutions/articles/154000197289-how-to-send-someone-a-message-via-their-profile-on-imvu-website — official manual messaging flow.
+https://docs.github.com/en/actions — build service documentation.
