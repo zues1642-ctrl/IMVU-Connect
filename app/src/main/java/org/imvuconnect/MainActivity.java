@@ -147,13 +147,41 @@ public class MainActivity extends Activity {
  key.setInputType(InputType.TYPE_CLASS_TEXT|
  InputType.TYPE_TEXT_VARIATION_PASSWORD);
 
+
  button(home,"Start Connector",()->{
- if(!running){
- running=true;
- generation++;
- status.setText("Connector starting");
- poll();
- }
+     String url = endpoint.getText().toString().trim();
+     String token = key.getText().toString().trim();
+
+     if(!url.startsWith("https://") ||
+        !token.matches("[a-f0-9]{64}")) {
+         status.setText("Invalid relay URL or token");
+         return;
+     }
+
+     if(android.os.Build.VERSION.SDK_INT >= 33 &&
+        checkSelfPermission(
+          android.Manifest.permission.POST_NOTIFICATIONS)
+          != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+
+         requestPermissions(new String[]{
+           android.Manifest.permission.POST_NOTIFICATIONS
+         },300);
+         status.setText("Allow notifications, then press Start");
+         return;
+     }
+
+     android.content.Intent service =
+         new android.content.Intent(this,RelayService.class);
+
+     service.putExtra("endpoint",url);
+     service.putExtra("token",token);
+
+     try {
+         startForegroundService(service);
+         status.setText("Connector starting");
+     } catch(Exception e) {
+         status.setText("Unable to start connector");
+     }
  });
 
  action(home,"Stop Connector",PANEL,()->stop(false));
@@ -161,6 +189,7 @@ public class MainActivity extends Activity {
  action(home,"Emergency Disconnect",RED,()->stop(true));
 
  home.addView(label("Quick access",18,WHITE));
+ action(home,"Activity Dashboard",PANEL,()->startActivity(new android.content.Intent(this,ActivityDashboard.class)));
  action(home,"Open IMVU Browser",PANEL,()->showPage(1));
  action(home,"Open Claude Workspace",PANEL,()->showPage(2));
 
@@ -261,7 +290,7 @@ public class MainActivity extends Activity {
  InputType.TYPE_TEXT_FLAG_MULTI_LINE);
 
  button(claude,"Share Selected Text",()->{
- if(!running||busy){
+ if(!RelayService.running){
  status.setText("Connector offline or busy. Try again.");
  return;
  }
@@ -272,12 +301,23 @@ public class MainActivity extends Activity {
  .setMessage("Share this text with relay and Claude?\n"+t)
  .setNegativeButton("Cancel",null)
  .setPositiveButton("Share",(d,w)->{
- if(running&&!busy)request("share",t);
+
+if(RelayService.running){
+    android.content.Intent share =
+        new android.content.Intent(
+            this,RelayService.class);
+
+    share.setAction("SHARE");
+    share.putExtra("text",t);
+    startService(share);
+}
+
  else status.setText("Not shared. Try again.");
  }).show();
  });
 
  action(claude,"Review Latest Draft",PANEL,()->{
+ refreshRelay();
  if(draft.isEmpty()){
  new AlertDialog.Builder(this)
  .setMessage("No draft available.")
@@ -285,18 +325,27 @@ public class MainActivity extends Activity {
  return;
  }
  String text=draft;
+ final String reviewId=draftId;
  final int reviewGeneration=generation;
  new AlertDialog.Builder(this)
  .setTitle("Draft for sinx / JustSinx1")
  .setMessage(text+"\n\nVerify recipient and send manually in IMVU.")
  .setNegativeButton("Reject",(d,w)->{
- if(draft.equals(text))draft="";
+ if(RelayService.draftId.equals(reviewId)
+        && RelayService.draft.equals(text)){
+        RelayService.draft="";
+        draft="";
+    }
  })
  .setPositiveButton("Approve Copy",(d,w)->{
- if(running&&generation==reviewGeneration&&draft.equals(text)){
+ if(RelayService.running
+        && generation==reviewGeneration
+        && RelayService.draftId.equals(reviewId)
+        && RelayService.draft.equals(text)){
  ((android.content.ClipboardManager)
  getSystemService(CLIPBOARD_SERVICE))
  .setPrimaryClip(sensitiveClip(text));
+ RelayService.draft="";
  draft="";
  }
  }).show();
@@ -351,8 +400,45 @@ public class MainActivity extends Activity {
  root.addView(nav);
  showPage(0);
  }
- void stop(boolean emergency){running=false;generation++;synchronized(connectionLock){if(activeConnection!=null){activeConnection.disconnect();activeConnection=null;}}busy=false;h.removeCallbacksAndMessages(null);draft="";draftId="";status.setText("Offline");android.webkit.CookieManager.getInstance().flush();if(emergency){key.setText("");message.setText("");web.stopLoading();web.loadUrl("about:blank");}}
- void poll(){if(!running)return;request("poll","");h.postDelayed(()->poll(),5000);}
- void request(String op,String text){if(!running||busy)return; final int g=generation;String base=endpoint.getText().toString().trim(), token=key.getText().toString().trim();busy=true;new Thread(()->{String result="";try{URI u=new URI(base);if(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||!(u.getPath().isEmpty()||u.getPath().equals("/")))throw new Exception();javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new URL(base.replaceAll("/$","")+"/phone/"+op).openConnection();synchronized(connectionLock){if(g!=generation){c.disconnect();return;}activeConnection=c;}try{c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestMethod("POST");c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Content-Type","application/json");c.setDoOutput(true);try(OutputStream out=c.getOutputStream()){out.write(new JSONObject().put("text",text).toString().getBytes(StandardCharsets.UTF_8));}if(c.getResponseCode()!=200)throw new Exception("HTTP "+c.getResponseCode());try(InputStream in=c.getInputStream()){byte[] bytes=new byte[16384];int n,total=0;ByteArrayOutputStream buf=new ByteArrayOutputStream();while((n=in.read(bytes))!=-1){total+=n;if(total>65536)throw new Exception();buf.write(bytes,0,n);}result=buf.toString("UTF-8");}}finally{synchronized(connectionLock){if(activeConnection==c)activeConnection=null;}c.disconnect();}}catch(Exception e){result="ERROR: "+e.getClass().getSimpleName();if(e.getMessage()!=null&&e.getMessage().matches("HTTP [0-9]+"))result+=" "+e.getMessage();} final String response=result;runOnUiThread(()->{if(!running||g!=generation)return;busy=false;try{JSONObject j=new JSONObject(response);status.setText("Connected • sinx / JustSinx1");String id=j.optString("id");if(!id.isEmpty()&&!id.equals(draftId)){draftId=id;draft=j.optString("draft");status.setText("New draft • Review before copying");}}catch(Exception e){status.setText(response.startsWith("ERROR:")?response:"Invalid relay response");}});}).start();}
- @Override protected void onStop(){stop(false);super.onStop();}
+ void stop(boolean emergency){
+ stopService(new android.content.Intent(
+     this,RelayService.class));
+running=false;generation++;synchronized(connectionLock){if(activeConnection!=null){activeConnection.disconnect();activeConnection=null;}}busy=false;h.removeCallbacksAndMessages(null);draft="";draftId="";status.setText("Offline");android.webkit.CookieManager.getInstance().flush();if(emergency){key.setText("");message.setText("");web.stopLoading();web.loadUrl("about:blank");}}
+ private final Runnable relayRefresh = new Runnable() {
+     @Override
+     public void run() {
+         refreshRelay();
+         h.postDelayed(this,1000);
+     }
+ };
+
+ private void refreshRelay() {
+     running = RelayService.running;
+     status.setText(RelayService.status);
+
+     if(!RelayService.draftId.equals(draftId)) {
+         draftId = RelayService.draftId;
+         draft = RelayService.draft;
+     }
+ }
+
+ @Override
+ protected void onResume() {
+     super.onResume();
+     h.removeCallbacks(relayRefresh);
+     h.post(relayRefresh);
+ }
+
+ @Override
+ protected void onStop() {
+     h.removeCallbacks(relayRefresh);
+     super.onStop();
+ }
+
+ @Override
+ protected void onDestroy() {
+     h.removeCallbacks(relayRefresh);
+     super.onDestroy();
+ }
+
 }
