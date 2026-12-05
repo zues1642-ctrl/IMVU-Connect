@@ -1,0 +1,42 @@
+name: Deploy IMVU Relay
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: relay
+
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Wrangler
+        run: npm install --no-save wrangler@4
+
+      - name: Deploy relay
+        run: npx wrangler deploy
+
+      - name: Configure relay secrets
+        env:
+          PHONE_TOKEN: ${{ secrets.PHONE_TOKEN }}
+          CLAUDE_TOKEN: ${{ secrets.CLAUDE_TOKEN }}
+        run: |
+          test "${#PHONE_TOKEN}" -ge 64
+          test "${#CLAUDE_TOKEN}" -ge 64
+          printf '%s' "$PHONE_TOKEN" | npx wrangler secret put PHONE_TOKEN
+          printf '%s' "$CLAUDE_TOKEN" | npx wrangler secret put CLAUDE_TOKEN
