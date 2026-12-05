@@ -180,7 +180,66 @@ public class ActivityDashboard extends Activity {
                     android.content.res.ColorStateList
                         .valueOf(PANEL));
 
-                item.setBackgroundColor(PANEL);
+
+android.graphics.drawable.GradientDrawable card =
+    new android.graphics.drawable.GradientDrawable();
+
+card.setColor(0xff24252B);
+card.setCornerRadius(16);
+card.setStroke(1,0xff3A3B42);
+
+item.setBackground(card);
+
+
+item.setOnClickListener(v -> {
+    if(!table.equals("wardrobe")) {
+        editSavedRecord(table,title,recordId);
+        return;
+    }
+
+    String productId = "";
+
+    try (Cursor c = db.getReadableDatabase()
+        .query("wardrobe",
+            new String[]{"product_id"},
+            "id=?",
+            new String[]{String.valueOf(recordId)},
+            null,null,null)) {
+
+        if(c.moveToFirst() && !c.isNull(0))
+            productId = c.getString(0).trim();
+    }
+
+    final String pid = productId;
+
+    new AlertDialog.Builder(this)
+        .setTitle("Wardrobe Item")
+        .setItems(new String[]{
+            "View Catalog Product",
+            "Edit Saved Item"
+        }, (d,w) -> {
+            if(w == 0) {
+                if(!pid.matches("[0-9]{1,15}")) {
+                    new AlertDialog.Builder(this)
+                        .setMessage("Add a valid product ID first.")
+                        .setPositiveButton("OK",null)
+                        .show();
+                    return;
+                }
+
+                android.content.Intent intent =
+                    new android.content.Intent(
+                        this,CatalogViewer.class);
+
+                intent.putExtra("product_id",pid);
+                startActivity(intent);
+            } else {
+                editSavedRecord(table,title,recordId);
+            }
+        }).show();
+});
+
+
 
                 item.setOnLongClickListener(v -> {
                     new AlertDialog.Builder(this)
@@ -298,7 +357,86 @@ public class ActivityDashboard extends Activity {
             }).show();
     }
 
-    private void privacy() {
+
+private void editSavedRecord(
+    String table,String title,long id) {
+
+    LinearLayout form = new LinearLayout(this);
+    form.setOrientation(1);
+    form.setPadding(24,16,24,16);
+
+    java.util.LinkedHashMap<String,EditText> fields =
+        new java.util.LinkedHashMap<>();
+
+    try(Cursor c = db.getReadableDatabase().query(
+        table,null,"id=?",
+        new String[]{String.valueOf(id)},
+        null,null,null)) {
+
+        if(!c.moveToFirst()) return;
+
+        for(int i=0;i<c.getColumnCount();i++) {
+
+            String field = c.getColumnName(i);
+
+            if(field.equals("id") ||
+               field.endsWith("_at")) continue;
+
+            TextView label = new TextView(this);
+            label.setText(field.replace("_"," "));
+            label.setTextColor(Color.WHITE);
+            form.addView(label);
+
+            EditText input = new EditText(this);
+            input.setTextColor(Color.WHITE);
+            input.setText(c.isNull(i)?"":c.getString(i));
+            form.addView(input);
+
+            fields.put(field,input);
+        }
+    }
+
+    ScrollView scroll = new ScrollView(this);
+    scroll.addView(form);
+
+    AlertDialog dialog = new AlertDialog.Builder(this)
+        .setTitle("Edit Saved Record")
+        .setView(scroll)
+        .setNegativeButton("Cancel",null)
+        .setPositiveButton("Save",null)
+        .create();
+
+    dialog.show();
+
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        .setOnClickListener(v -> {
+
+        EditText name = fields.get("name");
+
+        if(name != null &&
+           name.getText().toString().trim().isEmpty()) {
+            name.setError("Name is required");
+            return;
+        }
+
+        ContentValues values = new ContentValues();
+
+        for(String field : fields.keySet()) {
+            values.put(field,fields.get(field)
+                .getText().toString().trim());
+        }
+
+        db.getWritableDatabase().update(
+            table,values,"id=?",
+            new String[]{String.valueOf(id)}
+        );
+
+        dialog.dismiss();
+        showRecords(table,title);
+    });
+}
+
+private void privacy() {
         content.removeAllViews();
 
         heading("Privacy Controls");

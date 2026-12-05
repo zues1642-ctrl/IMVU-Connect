@@ -7,12 +7,12 @@ public class MainActivity extends Activity {
  WebView web; EditText endpoint,key,message; TextView status; Handler h=new Handler(); boolean running=false; volatile int generation=0; String draft="", draftId=""; boolean busy=false;
  boolean allowed(Uri u){return "https".equals(u.getScheme()) && ("www.imvu.com".equals(u.getHost())||"imvu.com".equals(u.getHost())||"secure.imvu.com".equals(u.getHost())) && u.getUserInfo()==null && (u.getPort()==-1||u.getPort()==443);}
 
- final int BG=0xff0D0B14;
- final int PANEL=0xff1B1728;
- final int PURPLE=0xff8139DC;
- final int WHITE=0xffF5F1FF;
- final int MUTED=0xffAAA0BD;
- final int RED=0xffA52D48;
+ final int BG=0xFF17181C;
+ final int PANEL=0xFF222329;
+ final int PURPLE=0xFFD92332;
+ final int WHITE=0xFFF5F5F7;
+ final int MUTED=0xFF999BA5;
+ final int RED=0xFFE32636;
 
  LinearLayout pages;
  LinearLayout[] screens=new LinearLayout[4];
@@ -96,7 +96,184 @@ public class MainActivity extends Activity {
  return content;
  }
 
- void showPage(int index){
+
+void openExplorerMenu(){
+    final String[] options = {
+        "Dashboard",
+        "Profile Viewer",
+        "My Activity & Inventory",
+        "IMVU Browser",
+        "Claude Assistant",
+        "Settings"
+    };
+
+    new android.app.AlertDialog.Builder(this)
+        .setTitle("IMVU Connect")
+        .setItems(options,(dialog,which)->{
+            switch(which){
+                case 0:
+                    showPage(0);
+                    break;
+                case 1:
+                    startActivity(new android.content.Intent(
+                        this,PlayerLookup.class));
+                    break;
+                case 2:
+                    startActivity(new android.content.Intent(
+                        this,ActivityDashboard.class));
+                    break;
+                case 3:
+                    showPage(1);
+                    break;
+                case 4:
+                    showPage(2);
+                    break;
+                case 5:
+                    showPage(3);
+                    break;
+            }
+        })
+        .setNegativeButton("Close",null)
+        .show();
+}
+
+
+
+private final String[] statTables = {
+    "rooms","outfits","wardrobe","favorites"
+};
+
+private final TextView[] statValues = new TextView[4];
+
+void dashboardStats(LinearLayout parent){
+
+    parent.addView(label("YOUR ACTIVITY",14,MUTED));
+
+    String[] names = {
+        "Saved Rooms","Saved Outfits",
+        "Wardrobe Items","Favorites"
+    };
+
+    for(int i=0;i<4;i+=2){
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        for(int j=i;j<i+2;j++){
+
+            LinearLayout card = column();
+
+            card.setBackground(shape(PANEL,14));
+            card.setPadding(
+                dp(14),dp(16),dp(14),dp(16));
+
+            LinearLayout.LayoutParams lp =
+                new LinearLayout.LayoutParams(0,-2,1);
+
+            lp.setMargins(dp(4),dp(5),dp(4),dp(5));
+
+            statValues[j] = label("0",28,WHITE);
+
+            statValues[j].setTypeface(
+                null,android.graphics.Typeface.BOLD);
+
+            card.addView(statValues[j]);
+            card.addView(label(names[j],13,MUTED));
+
+            card.setOnClickListener(v->
+                startActivity(new android.content.Intent(
+                    this,ActivityDashboard.class)));
+
+            row.addView(card,lp);
+        }
+
+        parent.addView(row);
+    }
+
+    refreshDashboardStats();
+}
+
+void refreshDashboardStats(){
+
+    ActivityDatabase helper = null;
+
+    try {
+        helper = new ActivityDatabase(this);
+
+        android.database.sqlite.SQLiteDatabase database =
+            helper.getReadableDatabase();
+
+        for(int i=0;i<statTables.length;i++){
+
+            long count =
+                android.database.DatabaseUtils.queryNumEntries(
+                    database,statTables[i]);
+
+            if(statValues[i]!=null)
+                statValues[i].setText(String.valueOf(count));
+        }
+
+    } catch(Exception e){
+
+        for(TextView value:statValues)
+            if(value!=null) value.setText("--");
+
+    } finally {
+        if(helper!=null) helper.close();
+    }
+}
+
+void serviceRow(LinearLayout parent,
+    String first,String firstDesc,Runnable firstAction,
+    String second,String secondDesc,Runnable secondAction){
+
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+
+    serviceCard(row,first,firstDesc,firstAction);
+    serviceCard(row,second,secondDesc,secondAction);
+
+    parent.addView(row);
+}
+
+void serviceCard(LinearLayout row,String name,
+    String description,Runnable action){
+
+    LinearLayout card = column();
+
+    android.graphics.drawable.GradientDrawable bg =
+        new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable
+                .Orientation.TOP_BOTTOM,
+            new int[]{0xff492124,0xff202124});
+
+    bg.setCornerRadius(dp(14));
+    bg.setStroke(dp(1),0xff38383C);
+
+    card.setBackground(bg);
+    card.setPadding(dp(14),dp(18),dp(14),dp(18));
+    card.setMinimumHeight(dp(124));
+
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(0,-1,1);
+
+    lp.setMargins(dp(4),dp(5),dp(4),dp(5));
+
+    TextView title = label(name,17,WHITE);
+    title.setTypeface(null,android.graphics.Typeface.BOLD);
+
+    card.addView(title);
+    card.addView(label(description,12,MUTED));
+    card.addView(label("Open service",12,0xffEF6666));
+
+    card.setClickable(true);
+    card.setFocusable(true);
+    card.setOnClickListener(v->action.run());
+
+    row.addView(card,lp);
+}
+
+void showPage(int index){
  for(int i=0;i<4;i++){
  screens[i].setVisibility(i==index?View.VISIBLE:View.GONE);
  tabs[i].setBackground(shape(i==index?PURPLE:PANEL,12));
@@ -125,7 +302,29 @@ public class MainActivity extends Activity {
 
  LinearLayout header=column();
  header.setPadding(dp(16),dp(4),dp(16),dp(4));
- header.addView(label("IMVU Connect",25,WHITE));
+
+LinearLayout topbar = new LinearLayout(this);
+topbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+Button menuButton = new Button(this);
+menuButton.setText("☰");
+menuButton.setTextSize(24);
+menuButton.setTextColor(WHITE);
+menuButton.setBackground(shape(PANEL,10));
+
+topbar.addView(menuButton,
+    new LinearLayout.LayoutParams(dp(48),dp(48)));
+
+TextView brand = label("IMVU CONNECT",22,WHITE);
+brand.setPadding(dp(12),0,0,0);
+
+topbar.addView(brand,
+    new LinearLayout.LayoutParams(0,-2,1));
+
+menuButton.setOnClickListener(v->openExplorerMenu());
+
+header.addView(topbar);
+
  header.addView(label("IMVU  /  Claude Relay",13,MUTED));
 
  status=label("Offline",13,MUTED);
@@ -136,7 +335,54 @@ public class MainActivity extends Activity {
  root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
 
  LinearLayout home=scrollPage(0);
- home.addView(label("Dashboard",23,WHITE));
+
+LinearLayout hero = column();
+hero.setPadding(dp(20),dp(24),dp(20),dp(24));
+
+android.graphics.drawable.GradientDrawable gradient =
+    new android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+        new int[]{0xFF791C25,0xFF222329}
+    );
+
+gradient.setCornerRadius(dp(16));
+hero.setBackground(gradient);
+
+hero.addView(label("V4 EXPLORER",12,WHITE));
+hero.addView(label("Welcome back",28,WHITE));
+hero.addView(label("Your IMVU workspace",14,MUTED));
+
+home.addView(hero);
+
+
+home.addView(label("EXPLORE SERVICES",14,MUTED));
+
+serviceRow(home,
+    "Profile Viewer","Find public profiles",
+    ()->startActivity(new android.content.Intent(
+        this,PlayerLookup.class)),
+    "Room Explorer","Explore IMVU rooms",
+    ()->startActivity(new android.content.Intent(
+        this,RoomExplorer.class)));
+
+serviceRow(home,
+    "Catalog Viewer","Browse IMVU products",
+    ()->startActivity(new android.content.Intent(
+        this,CatalogViewer.class)),
+    "My Inventory","Manage saved items",
+    ()->startActivity(new android.content.Intent(
+        this,ActivityDashboard.class)));
+
+serviceRow(home,
+    "IMVU Browser","Open IMVU",
+    ()->showPage(1),
+    "Claude Assistant","AI workspace",
+    ()->showPage(2));
+
+dashboardStats(home);
+
+home.addView(label("CONNECTOR SETTINGS",14,MUTED));
+
  home.addView(label("Recipient: sinx / JustSinx1",14,MUTED));
  home.addView(label("Relay configuration",18,WHITE));
 
@@ -188,7 +434,26 @@ public class MainActivity extends Activity {
 
  action(home,"Emergency Disconnect",RED,()->stop(true));
 
- home.addView(label("Quick access",18,WHITE));
+
+home.addView(label("IMVU EXPLORER",22,WHITE));
+
+action(home,"Profile Viewer",RED,()->
+    startActivity(new android.content.Intent(
+        this,PlayerLookup.class)));
+
+action(home,"My Activity & Inventory",PANEL,()->
+    startActivity(new android.content.Intent(
+        this,ActivityDashboard.class)));
+
+
+action(home,"Catalog Viewer",RED,()->
+    startActivity(new android.content.Intent(
+        this,CatalogViewer.class)));
+
+action(home,"Room Explorer",RED,()->
+    startActivity(new android.content.Intent(
+        this,RoomExplorer.class)));
+home.addView(label("Quick access",18,WHITE));
  action(home,"Activity Dashboard",PANEL,()->startActivity(new android.content.Intent(this,ActivityDashboard.class)));
  action(home,"Open IMVU Browser",PANEL,()->showPage(1));
  action(home,"Open Claude Workspace",PANEL,()->showPage(2));
@@ -424,6 +689,7 @@ running=false;generation++;synchronized(connectionLock){if(activeConnection!=nul
 
  @Override
  protected void onResume() {
+    refreshDashboardStats();
      super.onResume();
      h.removeCallbacks(relayRefresh);
      h.post(relayRefresh);
